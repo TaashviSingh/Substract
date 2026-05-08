@@ -188,16 +188,35 @@ const ScreenAuth = ({ onSignUp }) => {
 // =========================================
 // ONBOARDING (4 steps)
 // =========================================
-const ScreenOnboarding = ({ onFinish }) => {
+const ScreenOnboarding = ({ onFinish, onAddSubs }) => {
   const [step, setStep] = useState(0);
   const [selectedCats, setSelectedCats] = useState([]);
 
   useEffect(() => {
     if (step === 2) {
-      const t = setTimeout(() => setStep(3), 3000);
-      return () => clearTimeout(t);
+      fetch('http://localhost:8000/api/gmail', { method: 'POST' })
+        .then(res => res.json())
+        .then(data => {
+          if (Array.isArray(data)) {
+            const newSubs = data.filter(d => d.amount).map((d, i) => ({
+               id: 1000 + i + Date.now(),
+               name: (d.sender || 'Unknown').split('<')[0].trim(),
+               color: '#10b981',
+               plan: 'Imported',
+               amt: d.amount ? parseFloat(d.amount.replace('$', '').replace(/,/g, '')) : 0,
+               due: 'Next Month',
+               days: +Math.floor(Math.random() * 30),
+               cat: 'Imported'
+            }));
+            if (onAddSubs && newSubs.length > 0) onAddSubs(newSubs);
+          }
+        })
+        .catch(err => console.error("Gmail import error:", err))
+        .finally(() => {
+          setStep(3);
+        });
     }
-  }, [step]);
+  }, [step, onAddSubs]);
 
   const ProgressBar = () => (
     <div className="flex gap-2 px-6 pt-4 pb-6">
@@ -721,7 +740,7 @@ const ScreenAgent = ({ subs, onAction }) => {
     setIsLoading(true);
 
     try {
-      const response = await fetch('/api/chat', {
+      const response = await fetch('http://localhost:8000/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: newMessages })
@@ -2696,13 +2715,16 @@ const App = () => {
 
     switch (action.type) {
       case 'cancel': {
+        // Navigate to subs tab so user has context; cancellation overlay is root-level
         const sub = findSub(action.sub);
-        if (sub) { setTab('home'); setTimeout(() => handleStartCancel(sub), 300); }
+        if (sub) { setTab('subs'); setTimeout(() => handleStartCancel(sub), 300); }
         break;
       }
       case 'create_group': {
+        // Navigate to circles tab where groups live
         const sub = findSub(action.sub);
-        if (sub) { setTab('home'); setTimeout(() => setIsCreateGroupOpen(sub), 300); }
+        if (sub) { setTab('circles'); setTimeout(() => setIsCreateGroupOpen(sub), 300); }
+        else { setTab('circles'); setTimeout(() => setIsCreateGroupOpen(true), 300); }
         break;
       }
       case 'snooze': {
@@ -2726,18 +2748,19 @@ const App = () => {
         break;
       }
       case 'open_detail': {
+        // Navigate to subs tab so user lands in context when closing the overlay
         const sub = findSub(action.sub);
-        if (sub) { setTab('home'); setTimeout(() => setSelectedSub(sub), 300); }
+        if (sub) { setTab('subs'); setTimeout(() => setSelectedSub(sub), 300); }
         break;
       }
       default: break;
     }
-  }, [subs]);
+  }, [subs, handleStartCancel, handleSnooze, handleConfirmCancel]);
 
   // Pre-app screens
   if (screen === 'splash') return <ScreenSplash onFinish={() => setScreen('auth')} />;
   if (screen === 'auth') return <ScreenAuth onSignUp={() => setScreen('onboarding')} />;
-  if (screen === 'onboarding') return <ScreenOnboarding onFinish={() => setScreen('app')} />;
+  if (screen === 'onboarding') return <ScreenOnboarding onFinish={() => setScreen('app')} onAddSubs={(importedSubs) => setSubs(prev => [...importedSubs, ...prev])} />;
 
   // Main app with tabs
   return (
