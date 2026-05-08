@@ -1,0 +1,8 @@
+# Environment variables
+.env
+.env.local
+
+# Credentials & secrets
+credentials.json
+firebase-key.json
+token.json
